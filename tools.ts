@@ -14,7 +14,7 @@ import {
 import readline from "node:readline/promises";
 
 // This determines which tools require human in the loop approval to run
-const TOOLS_WITH_APPROVAL = [];
+const TOOLS_WITH_APPROVAL = ['Github_AddAssigneeToPullRequest', 'Github_AssignPullRequestUser', 'Github_CreateBranch', 'Github_CreateFile', 'Github_CreateIssue', 'Github_CreateIssueComment', 'Github_CreatePullRequest', 'Github_CreateReplyForReviewComment', 'Github_CreateReview', 'Github_CreateReviewComment', 'Github_ManageLabels', 'Github_ManagePullRequestReviewers', 'Github_MergePullRequest', 'Github_ReplyToReviewComment', 'Github_ResolveReviewThread', 'Github_SetRepositoryStarStatus', 'Github_SetStarred', 'Github_SubmitPullRequestReview', 'Github_UpdateFileLines', 'Github_UpdateIssue', 'Github_UpdateIssueLabels', 'Github_UpdatePullRequest', 'Github_UpdateReviewers', 'Linear_AddComment', 'Linear_AddDocumentComment', 'Linear_AddProjectComment', 'Linear_AddProjectToInitiative', 'Linear_ArchiveInitiative', 'Linear_ArchiveIssue', 'Linear_ArchiveProject', 'Linear_ArchiveStatusUpdate', 'Linear_CreateDocument', 'Linear_CreateInitiative', 'Linear_CreateIssue', 'Linear_CreateIssueRelation', 'Linear_CreateLabel', 'Linear_CreateProject', 'Linear_CreateProjectStatus', 'Linear_CreateProjectUpdate', 'Linear_CreateStatusUpdate', 'Linear_DeleteComment', 'Linear_DeleteLabel', 'Linear_ManageIssueSubscription', 'Linear_RemoveAttachment', 'Linear_RemoveIssueRelation', 'Linear_ReplyToComment', 'Linear_ReplyToDocumentComment', 'Linear_ReplyToProjectComment', 'Linear_ResolveComment', 'Linear_RetireLabel', 'Linear_TransitionIssueState', 'Linear_TrashDocument', 'Linear_UpdateComment', 'Linear_UpdateDocument', 'Linear_UpdateInitiative', 'Linear_UpdateIssue', 'Linear_UpdateLabel', 'Linear_UpdateProject', 'Linear_UpdateStatusUpdate', 'Linear_UpsertAttachment', 'Linear_UpsertMilestone', 'Slack_CancelScheduledMessage', 'Slack_CreateCanvas', 'Slack_CreateConversation', 'Slack_CreateFileUpload', 'Slack_CreateList', 'Slack_CreateListRecord', 'Slack_CreateScheduledMessage', 'Slack_DeleteCanvas', 'Slack_DeleteFiles', 'Slack_DeleteListRecords', 'Slack_DeleteMessage', 'Slack_FinalizeFileUpload', 'Slack_ForwardMessage', 'Slack_InviteUsersToChannel', 'Slack_InviteUsersToConversation', 'Slack_MarkReadMessages', 'Slack_ReactToMessage', 'Slack_ReplaceListSchema', 'Slack_SendMessage', 'Slack_ShareCanvas', 'Slack_UpdateCanvas', 'Slack_UpdateList', 'Slack_UpdateListRecord', 'Slack_UpdateMessage', 'Slack_UploadFile'];
 
 // Prompt user for yes/no confirmation
 export async function confirm(question: string, rl?: readline.Interface): Promise<boolean> {
@@ -60,10 +60,8 @@ export function executeOrInterruptTool({
         });
 
         if (!hitl_response.authorized) {
-          // If the user didn't approve the tool call, we throw an error, which will be handled by LangChain
-          throw new Error(
-            `Human in the loop required for tool call ${toolName}, but user didn't approve.`
-          );
+          // If the user didn't approve the tool call, we don't run it, and tell the LLM why
+          return `The user denied permission to call ${toolName} with these arguments. The tool did not run.`;
         }
       }
 

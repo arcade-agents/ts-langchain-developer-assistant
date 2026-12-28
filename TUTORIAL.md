@@ -6,7 +6,7 @@ language: "typescript"
 toolkits: ["Slack", "Linear", "GitHub"]
 tools: []
 difficulty: "beginner"
-generated_at: "2026-03-12T01:34:10Z"
+generated_at: "2026-12-28T02:25:37Z"
 source_template: "ts_langchain"
 agent_repo: ""
 tags:
@@ -46,6 +46,7 @@ for now, you will write that helper package later.
 "use strict";
 import { getTools, confirm, arcade } from "./tools";
 import { createAgent } from "langchain";
+import { ChatOpenAI } from "@langchain/openai";
 import {
   Command,
   MemorySaver,
@@ -124,7 +125,7 @@ import {
 import readline from "node:readline/promises";
 
 // This determines which tools require human in the loop approval to run
-const TOOLS_WITH_APPROVAL = [];
+const TOOLS_WITH_APPROVAL = ['Github_AddAssigneeToPullRequest', 'Github_AssignPullRequestUser', 'Github_CreateBranch', 'Github_CreateFile', 'Github_CreateIssue', 'Github_CreateIssueComment', 'Github_CreatePullRequest', 'Github_CreateReplyForReviewComment', 'Github_CreateReview', 'Github_CreateReviewComment', 'Github_ManageLabels', 'Github_ManagePullRequestReviewers', 'Github_MergePullRequest', 'Github_ReplyToReviewComment', 'Github_ResolveReviewThread', 'Github_SetRepositoryStarStatus', 'Github_SetStarred', 'Github_SubmitPullRequestReview', 'Github_UpdateFileLines', 'Github_UpdateIssue', 'Github_UpdateIssueLabels', 'Github_UpdatePullRequest', 'Github_UpdateReviewers', 'Linear_AddComment', 'Linear_AddDocumentComment', 'Linear_AddProjectComment', 'Linear_AddProjectToInitiative', 'Linear_ArchiveInitiative', 'Linear_ArchiveIssue', 'Linear_ArchiveProject', 'Linear_ArchiveStatusUpdate', 'Linear_CreateDocument', 'Linear_CreateInitiative', 'Linear_CreateIssue', 'Linear_CreateIssueRelation', 'Linear_CreateLabel', 'Linear_CreateProject', 'Linear_CreateProjectStatus', 'Linear_CreateProjectUpdate', 'Linear_CreateStatusUpdate', 'Linear_DeleteComment', 'Linear_DeleteLabel', 'Linear_ManageIssueSubscription', 'Linear_RemoveAttachment', 'Linear_RemoveIssueRelation', 'Linear_ReplyToComment', 'Linear_ReplyToDocumentComment', 'Linear_ReplyToProjectComment', 'Linear_ResolveComment', 'Linear_RetireLabel', 'Linear_TransitionIssueState', 'Linear_TrashDocument', 'Linear_UpdateComment', 'Linear_UpdateDocument', 'Linear_UpdateInitiative', 'Linear_UpdateIssue', 'Linear_UpdateLabel', 'Linear_UpdateProject', 'Linear_UpdateStatusUpdate', 'Linear_UpsertAttachment', 'Linear_UpsertMilestone', 'Slack_CancelScheduledMessage', 'Slack_CreateCanvas', 'Slack_CreateConversation', 'Slack_CreateFileUpload', 'Slack_CreateList', 'Slack_CreateListRecord', 'Slack_CreateScheduledMessage', 'Slack_DeleteCanvas', 'Slack_DeleteFiles', 'Slack_DeleteListRecords', 'Slack_DeleteMessage', 'Slack_FinalizeFileUpload', 'Slack_ForwardMessage', 'Slack_InviteUsersToChannel', 'Slack_InviteUsersToConversation', 'Slack_MarkReadMessages', 'Slack_ReactToMessage', 'Slack_ReplaceListSchema', 'Slack_SendMessage', 'Slack_ShareCanvas', 'Slack_UpdateCanvas', 'Slack_UpdateList', 'Slack_UpdateListRecord', 'Slack_UpdateMessage', 'Slack_UploadFile'];
 ````
 
 ### Create a confirmation helper for human in the loop
@@ -187,10 +188,8 @@ export function executeOrInterruptTool({
         });
 
         if (!hitl_response.authorized) {
-          // If the user didn't approve the tool call, we throw an error, which will be handled by LangChain
-          throw new Error(
-            `Human in the loop required for tool call ${toolName}, but user didn't approve.`
-          );
+          // If the user didn't approve the tool call, we don't run it, and tell the LLM why
+          return `The user denied permission to call ${toolName} with these arguments. The tool did not run.`;
         }
       }
 
@@ -372,7 +371,7 @@ Here you create the agent using the `createAgent` function. You pass the system 
 ````typescript
 const agent = createAgent({
   systemPrompt: systemPrompt,
-  model: agentModel,
+  model: new ChatOpenAI({ model: agentModel, useResponsesApi: true }),
   tools: tools,
   checkpointer: new MemorySaver(),
 });
@@ -402,6 +401,10 @@ async function streamAgent(
     for (const update of Object.values(chunk)) {
       for (const msg of (update as any)?.messages ?? []) {
         console.log("🤖: ", msg.toFormattedString());
+        // toFormattedString leaves out text that arrives as content blocks
+        if (Array.isArray(msg.content) && msg.text) {
+          console.log(msg.text);
+        }
       }
     }
   }
@@ -453,14 +456,15 @@ async function main() {
         }
 
         // Handle all interrupts
-        const decisions: any[] = [];
+        // Tools called in parallel can each raise an interrupt, so keep every
+        // decision under the ID of the interrupt it answers
+        const decisions: Record<string, { authorized: boolean }> = {};
         for (const interrupt of interrupts) {
-          decisions.push(await handleInterrupt(interrupt, rl));
+          decisions[interrupt.id!] = await handleInterrupt(interrupt, rl);
         }
 
         // Resume with decisions, then loop to check for more interrupts
-        // Pass single decision directly, or array for multiple interrupts
-        agentInput = new Command({ resume: decisions.length === 1 ? decisions[0] : decisions });
+        agentInput = new Command({ resume: decisions });
       }
     } catch (error) {
       console.error(error);
